@@ -35,7 +35,7 @@ export type WebSocketResponse<TData> =
 export type GetUserListResponse = WebSocketResponse<ConversationSummary[]>;
 export type CreateRoomResponse = WebSocketResponse<RoomData>;
 export type JoinRoomResponse = WebSocketResponse<RoomData>;
-export type OutRoomResponse = WebSocketResponse<{ mes: string }>;
+export type OutRoomResponse = WebSocketResponse<{ mes?: string } | string | null | undefined>;
 
 export interface Message {
   id: number;
@@ -63,3 +63,18 @@ export interface RoomChatHistoryData extends RoomData {
 }
 
 export type GetRoomChatMessagesResponse = WebSocketResponse<RoomChatHistoryData>;
+
+export interface SendChatRequest {
+  type: 'people' | 'room';
+  to: string;
+  mes: string;
+}
+
+export type IncomingMessage = Pick<Message, 'name' | 'to' | 'mes' | 'type'>;
+export type SendChatResponse = WebSocketResponse<IncomingMessage>;
+
+export interface CheckUserRequest {
+  user: string;
+}
+
+export type CheckUserResponse = WebSocketResponse<{ status: boolean }>;
