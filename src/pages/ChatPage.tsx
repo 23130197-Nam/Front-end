@@ -220,8 +220,8 @@ export default function ChatPage() {
         localStorage.clear();
         dispatch(chatCleared());
         dispatch(logout());
+        localStorage.clear();
         navigate('/login');
-      }
     };
     wsService.on('RE_LOGIN', handleReLoginResponse);
     return () => {wsService.off('RE_LOGIN', handleReLoginResponse);};
@@ -283,11 +283,12 @@ export default function ChatPage() {
               />
             </div>
 
-            <div className="col-md-8 d-flex flex-column p-0" style={{ height: 'calc(100vh - 100px)' }}>
-              <div className="p-3 border-bottom bg-white d-flex align-items-center justify-content-between gap-3">
-              <span className="fw-bold text-truncate" style={{ color: '#7C3AED' }}>
+                    <div className="col-md-8 d-flex flex-column p-0" style={{height: 'calc(100vh - 100px)'}}>
+                        <div
+                            className="p-3 border-bottom bg-white d-flex align-items-center justify-content-between gap-3">
+              <span className="fw-bold text-truncate" style={{color: '#7C3AED'}}>
                 <i className={`bi ${selectedConversation?.type === 0 ? 'bi-person-fill' : 'bi-hash'} me-1`}></i>
-                {selectedConversation?.name || 'Chọn một cuộc trò chuyện'}
+                  {selectedConversation?.name || 'Chọn một cuộc trò chuyện'}
               </span>
                 {selectedConversation?.type === 1 && (
                     <button
@@ -327,9 +328,22 @@ export default function ChatPage() {
                   <input type="text" className="form-control" placeholder="Nhập tin nhắn..." disabled />
                   <button className="btn text-white" style={{backgroundColor: '#7C3AED', borderColor: '#7C3AED'}} type="button" disabled><i className="bi bi-send-fill"></i> Gửi</button>
                 </div>
-              </div>
             </div>
-          </div>
+            <CreateRoomModal
+                operation={operations.create}
+                onCreate={createRoom}
+                onReset={() => resetOperation('create')}
+            />
+            <JoinRoomModal
+                operation={operations.join}
+                onJoin={joinRoom}
+                onReset={() => resetOperation('join')}
+            />
+            <LeaveRoomModal
+                roomName={selectedConversation?.type === 1 ? selectedConversation.name : null}
+                operation={operations.leave}
+                onLeave={leaveRoom}
+            />
         </div>
         <CreateRoomModal
                 operation={operations.create}
