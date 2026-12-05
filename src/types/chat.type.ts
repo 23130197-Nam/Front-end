@@ -63,3 +63,9 @@ export interface RoomChatHistoryData extends RoomData {
 }
 
 export type GetRoomChatMessagesResponse = WebSocketResponse<RoomChatHistoryData>;
+
+export interface CheckUserRequest {
+  user: string;
+}
+
+export type CheckUserResponse = WebSocketResponse<{ status: boolean }>;
