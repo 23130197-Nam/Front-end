@@ -4,14 +4,15 @@ class WebSocketService {
     private reconnectInterval: number = 3000;
     private listeners: Map<string, Function[]> = new Map();
     private messageQueue: string[] = [];
+    private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor() {
     }
 
     public connect(): void {
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) return;
         this.socket = new WebSocket(this.url);
-//     Kết nối đã mở
         this.socket.onopen = () => {
             console.log('[WEBSOCKET] Kết nối WebSocket thành công!');
             if (this.messageQueue.length > 0) {
@@ -22,11 +23,9 @@ class WebSocketService {
                 }
             }
         };
-//      Nhận dữ liệu từ server
         this.socket.onmessage = (event) => {
             try {
                 const response = JSON.parse(event.data);
-                console.log('[WEBSOCKET] Nhận dữ liệu:', response);
                 const messageEvent = response.event || response.action;
                 if (messageEvent && this.listeners.has(messageEvent)) this.listeners.get(messageEvent)?.forEach((callback) => callback(response));
                 if (this.listeners.has('global_message')) this.listeners.get('global_message')?.forEach((callback) => callback(response));
@@ -38,7 +37,9 @@ class WebSocketService {
         this.socket.onclose = () => {
             console.warn('[WEBSOCKET] [WARNING] Đang có gắng kết nối lại');
             this.socket = null;
-            setTimeout(() => {this.connect();}, this.reconnectInterval);
+            this.messageQueue = [];
+            this.reconnectTimer = setTimeout(() => {this.connect();}, this.reconnectInterval);
+            this.listeners.get('connection_closed')?.forEach((callback) => callback());
         };
     }
 
@@ -53,13 +54,11 @@ class WebSocketService {
             if (!this.socket || this.socket.readyState === WebSocket.CLOSED) this.connect();
         }
     }
-// Lắng nghe sự kiện
     public on(action: string, callback: Function): void {
         if (!this.listeners.has(action)) this.listeners.set(action, []);
         this.listeners.get(action)?.push(callback);
     }
 
-// Hủy lắng nghe sự kiện
     public off(action: string, callback: Function): void {
         if (this.listeners.has(action)) {
             const arr = this.listeners.get(action);
@@ -68,7 +67,11 @@ class WebSocketService {
     }
 
     public disconnect(): void {
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.messageQueue = [];
         if (this.socket) {
+            this.socket.onclose = null;
             this.socket.close();
             this.socket = null;
         }

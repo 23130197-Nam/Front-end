@@ -14,7 +14,7 @@ interface AuthState {
 const initialState: AuthState = {
     user: null,
     token: localStorage.getItem('chat_token') || null,
-    isAuthenticated: !!localStorage.getItem('chat_token'),
+    isAuthenticated: false,
     isLoading: false,
     error: null,
 };
@@ -42,6 +42,10 @@ export const userReducer = createSlice({
             state.isLoading = false;
             state.error = action.payload;
         },
+        sessionInterrupted: (state) => {
+            state.isAuthenticated = false;
+            state.isLoading = true;
+        },
         clearLoading: (state) => {state.isLoading = false;},
         logout: (state) => {
             state.user = null;
@@ -54,5 +58,5 @@ export const userReducer = createSlice({
     },
 });
 
-export const { authStart, authSuccess, authFailure, clearLoading, logout } = userReducer.actions;
+export const { authStart, authSuccess, authFailure, sessionInterrupted, clearLoading, logout } = userReducer.actions;
 export default userReducer.reducer;
