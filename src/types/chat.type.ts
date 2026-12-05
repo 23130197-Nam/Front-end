@@ -35,7 +35,7 @@ export type WebSocketResponse<TData> =
 export type GetUserListResponse = WebSocketResponse<ConversationSummary[]>;
 export type CreateRoomResponse = WebSocketResponse<RoomData>;
 export type JoinRoomResponse = WebSocketResponse<RoomData>;
-export type OutRoomResponse = WebSocketResponse<{ mes: string }>;
+export type OutRoomResponse = WebSocketResponse<{ mes?: string } | string | null | undefined>;
 
 export interface Message {
   id: number;
