@@ -1,8 +1,17 @@
 import { wsService } from '../../services/websocketService';
-import type { GetPeopleChatMessagesRequest } from '../../types/chat.type';
+import type { CheckUserRequest, GetPeopleChatMessagesRequest } from '../../types/chat.type';
 
 // Tên event theo JSON request/response trong tài liệu API.
 export const PEOPLE_CHAT_HISTORY_EVENT = 'CHAT_PEOPLE_GET_MES';
+
+export const CHECK_USER_EXIST_EVENT = 'CHECK_USER_EXIST';
+
+export const checkUserExistWithWebSocket = (username: string): void => {
+    const data: CheckUserRequest = {user: username.trim()};
+    if (!data.user) throw new Error('Vui lòng nhập tên tài khoản.');
+
+    wsService.send({action: 'onchat', data: {event: CHECK_USER_EXIST_EVENT, data}});
+};
 
 export const getUserListWithWebSocket = (): void => {
   wsService.send({
