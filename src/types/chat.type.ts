@@ -64,6 +64,15 @@ export interface RoomChatHistoryData extends RoomData {
 
 export type GetRoomChatMessagesResponse = WebSocketResponse<RoomChatHistoryData>;
 
+export interface SendChatRequest {
+  type: 'people' | 'room';
+  to: string;
+  mes: string;
+}
+
+export type IncomingMessage = Pick<Message, 'name' | 'to' | 'mes' | 'type'>;
+export type SendChatResponse = WebSocketResponse<IncomingMessage>;
+
 export interface CheckUserRequest {
   user: string;
 }

@@ -1,5 +1,5 @@
-import { createSlice } from '@reduxjs/toolkit';
-import type { PayloadAction } from '@reduxjs/toolkit';
+import {createSlice} from '@reduxjs/toolkit';
+import type {PayloadAction} from '@reduxjs/toolkit';
 import type {
   ConversationSummary,
   ConversationType,
@@ -27,6 +27,11 @@ export interface RoomOperationState {
   message: string | null;
 }
 
+interface SendMessageState {
+  status: RequestStatus;
+  error: string | null;
+}
+
 interface ChatState {
   conversations: ConversationSummary[];
   selectedConversation: ConversationSummary | null;
@@ -34,6 +39,7 @@ interface ChatState {
   conversationError: string | null;
   histories: Record<string, ChatHistoryState>;
   roomOperations: Record<RoomOperation, RoomOperationState>;
+  sends: Record<string, SendMessageState>;
 }
 
 const createRoomOperationState = (): RoomOperationState => ({
@@ -48,6 +54,7 @@ const initialState: ChatState = {
   conversationStatus: 'idle',
   conversationError: null,
   histories: {},
+  sends: {},
   roomOperations: {
     create: createRoomOperationState(),
     join: createRoomOperationState(),
@@ -56,12 +63,12 @@ const initialState: ChatState = {
 };
 
 export const getConversationKey = (
-  type: ConversationType,
-  name: string,
+    type: ConversationType,
+    name: string,
 ): string => `${type}:${name}`;
 
 const compareMessages = (first: Message, second: Message): number =>
-  first.createAt.localeCompare(second.createAt) || first.id - second.id;
+    first.createAt.localeCompare(second.createAt) || first.id - second.id;
 
 const mergeMessages = (current: Message[], incoming: Message[]): Message[] => {
   const messagesById = new Map<number, Message>();
@@ -79,8 +86,8 @@ export const chatReducer = createSlice({
       state.conversationError = null;
     },
     conversationListSucceeded: (
-      state,
-      action: PayloadAction<ConversationSummary[]>,
+        state,
+        action: PayloadAction<ConversationSummary[]>,
     ) => {
       state.conversations = action.payload;
       state.conversationStatus = 'succeeded';
@@ -94,14 +101,14 @@ export const chatReducer = createSlice({
       state.selectedConversation = action.payload;
     },
     historyLoadStarted: (
-      state,
-      action: PayloadAction<{
-        key: string;
-        name: string;
-        type: ConversationType;
-      }>,
+        state,
+        action: PayloadAction<{
+          key: string;
+          name: string;
+          type: ConversationType;
+        }>,
     ) => {
-      const { key, name, type } = action.payload;
+      const {key, name, type} = action.payload;
       state.histories[key] = {
         name,
         type,
@@ -115,17 +122,17 @@ export const chatReducer = createSlice({
       };
     },
     historyLoadSucceeded: (
-      state,
-      action: PayloadAction<{
-        key: string;
-        messages: Message[];
-        pageSize: number;
-      }>,
+        state,
+        action: PayloadAction<{
+          key: string;
+          messages: Message[];
+          pageSize: number;
+        }>,
     ) => {
       const history = state.histories[action.payload.key];
       if (!history) return;
 
-      history.messages = mergeMessages([], action.payload.messages);
+      history.messages = mergeMessages(history.messages, action.payload.messages);
       history.status = 'succeeded';
       history.error = null;
       history.page = 1;
@@ -134,8 +141,8 @@ export const chatReducer = createSlice({
       history.olderError = null;
     },
     historyLoadFailed: (
-      state,
-      action: PayloadAction<{ key: string; error: string }>,
+        state,
+        action: PayloadAction<{ key: string; error: string }>,
     ) => {
       const history = state.histories[action.payload.key];
       if (!history) return;
@@ -156,13 +163,13 @@ export const chatReducer = createSlice({
       history.olderError = null;
     },
     olderHistoryLoadSucceeded: (
-      state,
-      action: PayloadAction<{
-        key: string;
-        messages: Message[];
-        page: number;
-        pageSize: number;
-      }>,
+        state,
+        action: PayloadAction<{
+          key: string;
+          messages: Message[];
+          page: number;
+          pageSize: number;
+        }>,
     ) => {
       const history = state.histories[action.payload.key];
       if (!history) return;
@@ -174,8 +181,8 @@ export const chatReducer = createSlice({
       history.olderError = null;
     },
     olderHistoryLoadFailed: (
-      state,
-      action: PayloadAction<{ key: string; error: string }>,
+        state,
+        action: PayloadAction<{ key: string; error: string }>,
     ) => {
       const history = state.histories[action.payload.key];
       if (!history) return;
@@ -183,9 +190,26 @@ export const chatReducer = createSlice({
       history.isLoadingOlder = false;
       history.olderError = action.payload.error;
     },
+    historyMessagesReceived: (
+        state,
+        action: PayloadAction<{ name: string; type: ConversationType; messages: Message[] }>,
+    ) => {
+      const {name, type, messages} = action.payload;
+      const history = state.histories[getConversationKey(type, name)];
+      if (history) history.messages = mergeMessages(history.messages, messages);
+    },
+    messageSendStarted: (state, action: PayloadAction<string>) => {
+      state.sends[action.payload] = {status: 'loading', error: null};
+    },
+    messageSendSucceeded: (state, action: PayloadAction<string>) => {
+      state.sends[action.payload] = {status: 'succeeded', error: null};
+    },
+    messageSendFailed: (state, action: PayloadAction<{ key: string; error: string }>) => {
+      state.sends[action.payload.key] = {status: 'failed', error: action.payload.error};
+    },
     roomOperationStarted: (
-      state,
-      action: PayloadAction<{ operation: RoomOperation; roomName: string }>,
+        state,
+        action: PayloadAction<{ operation: RoomOperation; roomName: string }>,
     ) => {
       state.roomOperations[action.payload.operation] = {
         status: 'loading',
@@ -193,32 +217,32 @@ export const chatReducer = createSlice({
         message: null,
       };
     },
-        roomOperationSucceeded: (
-            state,
-            action: PayloadAction<{ operation: RoomOperation; message: string }>,
-        ) => {
-            const operation = state.roomOperations[action.payload.operation];
-            operation.status = 'succeeded';
-            operation.message = action.payload.message;
+    roomOperationSucceeded: (
+        state,
+        action: PayloadAction<{ operation: RoomOperation; message: string }>,
+    ) => {
+      const operation = state.roomOperations[action.payload.operation];
+      operation.status = 'succeeded';
+      operation.message = action.payload.message;
 
-            if (action.payload.operation === 'leave' && operation.roomName) {
-                const roomName = operation.roomName;
-                state.conversations = state.conversations.filter(
-                    (conversation) => conversation.type !== 1 || conversation.name !== roomName,
-                );
-                delete state.histories[getConversationKey(1, roomName)];
-                if (state.selectedConversation?.type === 1 && state.selectedConversation.name === roomName) {
-                    state.selectedConversation = null;
-                }
-            }
-        },
+      if (action.payload.operation === 'leave' && operation.roomName) {
+        const roomName = operation.roomName;
+        state.conversations = state.conversations.filter(
+            (conversation) => conversation.type !== 1 || conversation.name !== roomName,
+        );
+        delete state.histories[getConversationKey(1, roomName)];
+        if (state.selectedConversation?.type === 1 && state.selectedConversation.name === roomName) {
+          state.selectedConversation = null;
+        }
+      }
+    },
     roomOperationFailed: (
-      state,
-      action: PayloadAction<{
-        operation: RoomOperation;
-        roomName?: string;
-        message: string;
-      }>,
+        state,
+        action: PayloadAction<{
+          operation: RoomOperation;
+          roomName?: string;
+          message: string;
+        }>,
     ) => {
       const operation = state.roomOperations[action.payload.operation];
       operation.status = 'failed';
@@ -243,6 +267,10 @@ export const {
   olderHistoryLoadStarted,
   olderHistoryLoadSucceeded,
   olderHistoryLoadFailed,
+  historyMessagesReceived,
+  messageSendStarted,
+  messageSendSucceeded,
+  messageSendFailed,
   roomOperationStarted,
   roomOperationSucceeded,
   roomOperationFailed,
