@@ -1,29 +1,208 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppSelector, useAppDispatch } from '../store/hooks';
 import { logout, authSuccess } from '../features/auth/userReducer';
 import { wsService } from '../services/websocketService';
 import { reLoginWithWebSocket, logoutWithWebSocket } from '../features/auth/authAPI';
-import { useConversationList } from '../features/chat/hooks/useConversationList';
+import {
+  getUserListWithWebSocket,
+  createRoomWithWebSocket,
+  joinRoomWithWebSocket,
+  outRoomWithWebSocket,
+} from '../features/chat/chatAPI';
+import type { RoomOperation } from '../features/chat/chatReducer';
+import {
+  chatCleared,
+  conversationSelected,
+  conversationListStarted,
+  conversationListSucceeded,
+  conversationListFailed,
+  roomOperationStarted,
+  roomOperationSucceeded,
+  roomOperationFailed,
+  roomOperationReset,
+} from '../features/chat/chatReducer';
 import ConversationList from '../features/chat/components/ConversationList';
 import CreateRoomModal from '../features/chat/components/CreateRoomModal';
 import JoinRoomModal from '../features/chat/components/JoinRoomModal';
 import LeaveRoomModal from '../features/chat/components/LeaveRoomModal';
 import PeopleMessageHistory from '../features/chat/components/PeopleMessageHistory';
 import RoomMessageHistory from '../features/chat/components/RoomMessageHistory';
-import type { ConversationSummary } from '../types/chat.type';
+import type { GetUserListResponse, CreateRoomResponse, JoinRoomResponse, OutRoomResponse } from '../types/chat.type';
+
+const emptyRoomNameMessage: Record<RoomOperation, string> = {
+    create: 'Vui lòng nhập tên phòng.',
+    join: 'Vui lòng nhập tên phòng.',
+    leave: 'Vui lòng chọn phòng muốn rời.',
+};
+
+const HISTORY_TIMEOUT_MS = 15000;
+const LEAVE_ROOM_TIMEOUT_MS = 15000;
 
 export default function ChatPage() {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { isAuthenticated, user } = useAppSelector((state) => state.user);
-  const [selectedConversation, setSelectedConversation] = useState<ConversationSummary | null>(null);
-  const {
-    conversations,
-    isLoading: isLoadingConversations,
-    error: conversationError,
-    refreshConversations,
-  } = useConversationList(isAuthenticated);
+  const selectedConversation = useAppSelector((state) => state.chat.selectedConversation);
+  const { conversations, conversationStatus, conversationError } = useAppSelector((state) => state.chat);
+  const isLoadingConversations = conversationStatus === 'loading';
+
+    const refreshConversations = useCallback(() => {
+        if (!isAuthenticated) return;
+
+        dispatch(conversationListStarted());
+        getUserListWithWebSocket();
+    }, [dispatch, isAuthenticated]);
+
+    useEffect(() => {
+        if (!isAuthenticated) return;
+
+        const handleGetUserList = (response: GetUserListResponse) => {
+            console.log('[GET_USER_LIST] Response:', response);
+
+            if (response.status === 'success') {
+                dispatch(conversationListSucceeded(response.data));
+                return;
+            }
+
+            dispatch(conversationListFailed(response.mes || 'Không thể tải danh sách trò chuyện.',));
+        };
+
+        wsService.on('GET_USER_LIST', handleGetUserList);
+        refreshConversations();
+
+        return () => {
+            wsService.off('GET_USER_LIST', handleGetUserList);
+        };
+    }, [dispatch, isAuthenticated, refreshConversations]);
+
+    useEffect(() => {
+        if (conversationStatus !== 'loading') return;
+        const timeoutId = setTimeout(() => {
+            dispatch(conversationListFailed('Máy chủ chưa phản hồi danh sách trò chuyện. Vui lòng tải lại.'));
+        }, HISTORY_TIMEOUT_MS);
+        return () => clearTimeout(timeoutId);
+    }, [dispatch, conversationStatus]);
+
+    const operations = useAppSelector((state) => state.chat.roomOperations);
+
+    useEffect(() => {
+
+        const handleCreateRoom = (response: CreateRoomResponse) => {
+            console.log('[CREATE_ROOM] Response:', response);
+
+            if (response.status === 'success') {
+                dispatch(roomOperationSucceeded({
+                    operation: 'create',
+                    message: `Đã tạo phòng “${response.data.name}” thành công.`,
+                }));
+                refreshConversations();
+                return;
+            }
+
+            dispatch(roomOperationFailed({
+                operation: 'create',
+                message: response.mes || 'Không thể tạo phòng chat.',
+            }));
+        };
+
+        const handleJoinRoom = (response: JoinRoomResponse) => {
+            console.log('[JOIN_ROOM] Response:', response);
+
+            if (response.status === 'success') {
+                dispatch(roomOperationSucceeded({
+                    operation: 'join',
+                    message: `Đã tham gia phòng “${response.data.name}” thành công.`,
+                }));
+                refreshConversations();
+                return;
+            }
+
+            dispatch(roomOperationFailed({
+                operation: 'join',
+                message: response.mes || 'Không thể tham gia phòng chat.',
+            }));
+        };
+
+        const handleOutRoom = (response: OutRoomResponse) => {
+            console.log('[OUT_ROOM] Response:', response);
+
+            if (response.status === 'success') {
+
+                const message = typeof response.data === 'string' ? response.data : response.data?.mes;
+                dispatch(roomOperationSucceeded({
+                    operation: 'leave',
+                    message: message || 'Đã rời phòng thành công.',
+                }));
+                refreshConversations();
+                return;
+            }
+
+            dispatch(roomOperationFailed({
+                operation: 'leave',
+                message: response.mes || 'Không thể rời phòng chat.',
+            }));
+        };
+
+        wsService.on('CREATE_ROOM', handleCreateRoom);
+        wsService.on('JOIN_ROOM', handleJoinRoom);
+        wsService.on('OUT_ROOM', handleOutRoom);
+
+        return () => {
+            wsService.off('CREATE_ROOM', handleCreateRoom);
+            wsService.off('JOIN_ROOM', handleJoinRoom);
+            wsService.off('OUT_ROOM', handleOutRoom);
+        };
+    }, [dispatch, refreshConversations]);
+
+    useEffect(() => {
+        const timeoutIds = (Object.keys(operations) as RoomOperation[])
+            .filter((operation) => operations[operation].status === 'loading')
+            .map((operation) => setTimeout(() => {
+                dispatch(roomOperationFailed({
+                    operation,
+                    message: 'Máy chủ chưa phản hồi thao tác phòng. Vui lòng tải lại danh sách trước khi thử lại.'
+                }));
+            }, LEAVE_ROOM_TIMEOUT_MS));
+        return () => timeoutIds.forEach(clearTimeout);
+    }, [dispatch, operations]);
+
+    const runOperation = useCallback((operation: RoomOperation, name: string) => {
+        const roomName = name.trim();
+
+        if (!roomName) {
+            dispatch(roomOperationFailed({
+                operation,
+                roomName,
+                message: emptyRoomNameMessage[operation],
+            }));
+            return;
+        }
+
+        dispatch(roomOperationStarted({operation, roomName}));
+
+        try {
+            if (operation === 'create') createRoomWithWebSocket(roomName);
+            else if (operation === 'join') joinRoomWithWebSocket(roomName);
+            else outRoomWithWebSocket(roomName);
+        } catch (error) {
+            dispatch(roomOperationFailed({
+                operation,
+                roomName,
+                message: error instanceof Error
+                    ? error.message
+                    : 'Không thể gửi yêu cầu đến máy chủ.',
+            }));
+        }
+    }, [dispatch]);
+
+    const resetOperation = useCallback((operation: RoomOperation) => {
+        dispatch(roomOperationReset(operation));
+    }, [dispatch]);
+
+    const createRoom = (name: string) => runOperation('create', name);
+    const joinRoom = (name: string) => runOperation('join', name);
+    const leaveRoom = (name: string) => runOperation('leave', name);
 
   useEffect(() => {
     wsService.connect();
@@ -39,6 +218,7 @@ export default function ChatPage() {
       } else {
         console.warn('[RE_LOGIN] Phiên đăng nhập hết hạn:', response.mes);
         localStorage.clear();
+        dispatch(chatCleared());
         dispatch(logout());
         navigate('/login');
       }
@@ -49,15 +229,11 @@ export default function ChatPage() {
 
   const handleLogout = () => {
     logoutWithWebSocket();
+    dispatch(chatCleared());
     dispatch(logout());
     localStorage.clear();
     navigate('/login');
   };
-
-  const handleLeftRoom = useCallback(() => {
-    setSelectedConversation(null);
-    refreshConversations();
-  }, [refreshConversations]);
 
   return (
       <div className="container-fluid vh-100 d-flex flex-column bg-light p-0">
@@ -80,6 +256,7 @@ export default function ChatPage() {
                       type="button"
                       data-bs-toggle="modal"
                       data-bs-target="#joinRoomModal"
+                      onClick={() => resetOperation('join')}
                   >
                     <i className="bi bi-box-arrow-in-right me-1"></i>
                     Tham gia
@@ -89,6 +266,7 @@ export default function ChatPage() {
                       type="button"
                       data-bs-toggle="modal"
                       data-bs-target="#createRoomModal"
+                      onClick={() => resetOperation('create')}
                   >
                     <i className="bi bi-plus-circle me-1"></i>
                     Tạo phòng
@@ -100,7 +278,7 @@ export default function ChatPage() {
                   selectedConversation={selectedConversation}
                   isLoading={isLoadingConversations}
                   error={conversationError}
-                  onSelect={setSelectedConversation}
+                  onSelect={(conversation) => dispatch(conversationSelected(conversation))}
                   onRefresh={refreshConversations}
               />
             </div>
@@ -117,6 +295,7 @@ export default function ChatPage() {
                         type="button"
                         data-bs-toggle="modal"
                         data-bs-target="#leaveRoomModal"
+                      onClick={() => resetOperation('leave')}
                     >
                       <i className="bi bi-box-arrow-right me-1"></i>
                       Rời phòng
@@ -152,12 +331,21 @@ export default function ChatPage() {
             </div>
           </div>
         </div>
-        <CreateRoomModal onCreated={refreshConversations} />
-        <JoinRoomModal onJoined={refreshConversations} />
-        <LeaveRoomModal
-            roomName={selectedConversation?.type === 1 ? selectedConversation.name : null}
-            onLeft={handleLeftRoom}
-        />
+        <CreateRoomModal
+                operation={operations.create}
+                onCreate={createRoom}
+                onReset={() => resetOperation('create')}
+            />
+            <JoinRoomModal
+                operation={operations.join}
+                onJoin={joinRoom}
+                onReset={() => resetOperation('join')}
+            />
+            <LeaveRoomModal
+                roomName={selectedConversation?.type === 1 ? selectedConversation.name : null}
+                operation={operations.leave}
+                onLeave={leaveRoom}
+            />
       </div>
   );
 }

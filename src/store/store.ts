@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import userReducer from '../features/auth/userReducer';
+import chatReducer from '../features/chat/chatReducer';
 
 export const store = configureStore({
   reducer: {

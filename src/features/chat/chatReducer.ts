@@ -193,18 +193,25 @@ export const chatReducer = createSlice({
         message: null,
       };
     },
-    roomOperationSucceeded: (
-      state,
-      action: PayloadAction<{ operation: RoomOperation; message: string }>,
-    ) => {
-      const operation = state.roomOperations[action.payload.operation];
-      operation.status = 'succeeded';
-      operation.message = action.payload.message;
+        roomOperationSucceeded: (
+            state,
+            action: PayloadAction<{ operation: RoomOperation; message: string }>,
+        ) => {
+            const operation = state.roomOperations[action.payload.operation];
+            operation.status = 'succeeded';
+            operation.message = action.payload.message;
 
-      if (action.payload.operation === 'leave' && state.selectedConversation?.type === 1 && state.selectedConversation.name === operation.roomName) {
-        state.selectedConversation = null;
-      }
-    },
+            if (action.payload.operation === 'leave' && operation.roomName) {
+                const roomName = operation.roomName;
+                state.conversations = state.conversations.filter(
+                    (conversation) => conversation.type !== 1 || conversation.name !== roomName,
+                );
+                delete state.histories[getConversationKey(1, roomName)];
+                if (state.selectedConversation?.type === 1 && state.selectedConversation.name === roomName) {
+                    state.selectedConversation = null;
+                }
+            }
+        },
     roomOperationFailed: (
       state,
       action: PayloadAction<{
