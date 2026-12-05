@@ -20,12 +20,10 @@ export interface AuthPayload {
   };
 }
 
-export interface AuthResponse {
-  status: 'success' | 'error';
-  message?: string;
-  data?: {
-    user: User;
-    token?: string;
-    re_login_code?: string;
-  };
-}
+export type AuthResponse =
+  | { status: 'success'; event: string; data: { RE_LOGIN_CODE: string } }
+  | { status: 'error'; event: string; mes: string };
+
+export type RegisterResponse =
+  | { status: 'success'; event: string; data: string }
+  | { status: 'error'; event: string; mes: string };

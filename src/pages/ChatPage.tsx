@@ -58,6 +58,16 @@ import JoinRoomModal from '../features/chat/components/JoinRoomModal';
 import LeaveRoomModal from '../features/chat/components/LeaveRoomModal';
 import PeopleMessageHistory from '../features/chat/components/PeopleMessageHistory';
 import RoomMessageHistory from '../features/chat/components/RoomMessageHistory';
+import type { GetUserListResponse, CreateRoomResponse, JoinRoomResponse, OutRoomResponse } from '../types/chat.type';
+
+const emptyRoomNameMessage: Record<RoomOperation, string> = {
+    create: 'Vui lòng nhập tên phòng.',
+    join: 'Vui lòng nhập tên phòng.',
+    leave: 'Vui lòng chọn phòng muốn rời.',
+};
+
+const HISTORY_TIMEOUT_MS = 15000;
+const LEAVE_ROOM_TIMEOUT_MS = 15000;
 
 const emptyRoomNameMessage: Record<RoomOperation, string> = {
   create: 'Vui lòng nhập tên phòng.',
@@ -398,8 +408,8 @@ export default function ChatPage() {
         localStorage.clear();
         dispatch(chatCleared());
         dispatch(logout());
+        localStorage.clear();
         navigate('/login');
-      }
     };
     wsService.on('RE_LOGIN', handleReLoginResponse);
     if (!isAuthenticated && savedUsername && reLoginCode) reLoginWithWebSocket(savedUsername, reLoginCode, dispatch);
@@ -668,7 +678,7 @@ export default function ChatPage() {
                   className="p-3 border-bottom bg-white d-flex align-items-center justify-content-between gap-3">
               <span className="fw-bold text-truncate" style={{color: '#7C3AED'}}>
                 <i className={`bi ${selectedConversation?.type === 0 ? 'bi-person-fill' : 'bi-hash'} me-1`}></i>
-                {selectedConversation?.name || 'Chọn một cuộc trò chuyện'}
+                  {selectedConversation?.name || 'Chọn một cuộc trò chuyện'}
               </span>
                 {selectedConversation?.type === 1 && (
                     <button
@@ -676,7 +686,7 @@ export default function ChatPage() {
                         type="button"
                         data-bs-toggle="modal"
                         data-bs-target="#leaveRoomModal"
-                        onClick={() => resetOperation('leave')}
+                      onClick={() => resetOperation('leave')}
                     >
                       <i className="bi bi-box-arrow-right me-1"></i>
                       Rời phòng
@@ -741,25 +751,38 @@ export default function ChatPage() {
                   {sendState?.error &&
                       <span className="text-danger" role="alert">{sendState.error}</span>}
                 </div>
-              </div>
             </div>
-          </div>
+            <CreateRoomModal
+                operation={operations.create}
+                onCreate={createRoom}
+                onReset={() => resetOperation('create')}
+            />
+            <JoinRoomModal
+                operation={operations.join}
+                onJoin={joinRoom}
+                onReset={() => resetOperation('join')}
+            />
+            <LeaveRoomModal
+                roomName={selectedConversation?.type === 1 ? selectedConversation.name : null}
+                operation={operations.leave}
+                onLeave={leaveRoom}
+            />
         </div>
         <CreateRoomModal
-            operation={operations.create}
-            onCreate={createRoom}
-            onReset={() => resetOperation('create')}
-        />
-        <JoinRoomModal
-            operation={operations.join}
-            onJoin={joinRoom}
-            onReset={() => resetOperation('join')}
-        />
-        <LeaveRoomModal
-            roomName={selectedConversation?.type === 1 ? selectedConversation.name : null}
-            operation={operations.leave}
-            onLeave={leaveRoom}
-        />
+                operation={operations.create}
+                onCreate={createRoom}
+                onReset={() => resetOperation('create')}
+            />
+            <JoinRoomModal
+                operation={operations.join}
+                onJoin={joinRoom}
+                onReset={() => resetOperation('join')}
+            />
+            <LeaveRoomModal
+                roomName={selectedConversation?.type === 1 ? selectedConversation.name : null}
+                operation={operations.leave}
+                onLeave={leaveRoom}
+            />
       </div>
   );
 }
